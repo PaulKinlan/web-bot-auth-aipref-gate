@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Bot Auth &amp; aipref Gate — Request-Side RFC 9421 Ed25519 + Policy Matrix</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <nav class="breadcrumb" aria-label="Primary specifications and references">
+        <a href="https://aifoc.us/labs/web-protocols/" target="_blank" rel="noopener noreferrer">aifoc.us / Track 5: Web Protocols</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <a href="https://datatracker.ietf.org/wg/webbotauth/about/" target="_blank" rel="noopener noreferrer">IETF webbotauth</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://datatracker.ietf.org/wg/aipref/about/" target="_blank" rel="noopener noreferrer">IETF aipref</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://www.rfc-editor.org/rfc/rfc9421" target="_blank" rel="noopener noreferrer">RFC 9421</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://rslstandard.org/" target="_blank" rel="noopener noreferrer">RSL 1.0</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="status-pills" aria-live="polite">
+        <span id="key-status-pill" class="pill pill-warn">Ed25519: Initializing…</span>
+        <span id="dir-status-pill" class="pill pill-warn">Directory: Checking…</span>
+        <span id="do-status-pill" class="pill pill-warn">ReplayGuard DO: Syncing…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="kicker">Track 5 · Web Protocols · Request-Side RFC 9421 + IETF aipref + RSL 1.0</p>
+      <h1 id="page-title">Web Bot Auth &amp; aipref Gate</h1>
+      <p class="lede">
+        <strong>Problem &amp; Hypothesis:</strong> Spoofable <code>User-Agent</code> strings and binary <code>robots.txt</code> files cannot separate verified crawlers from scrapers or distinguish RAG retrieval from model training. Request-side RFC 9421 Ed25519 signatures backed by a SQLite Durable Object replay window and a deterministic <code>robots.txt</code> / <code>Content-Usage</code> / <code>Content-Signal</code> / RSL 1.0 resolver gate automated requests in under 20 ms at the edge.
+      </p>
+    </section>
+
+    <section class="why-callout" aria-label="Falsifiable hypothesis signals and starting steps">
+      <div class="why-callout-grid">
+        <div class="why-callout-item">
+          <span class="why-label">Confirm signal</span>
+          <p>Browser WebCrypto Ed25519 signs real <code>Signature-Agent</code>, <code>Signature-Input</code>, and <code>Signature</code> headers; the Worker verifies against <code>/.well-known/http-message-signatures-directory</code>, rejects replayed nonces with <code>409</code> in SQLite DO, and enforces <code>Content-Usage</code> / RSL 1.0 per purpose.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">Falsify signal</span>
+          <p>Directory lookup or cryptographic verification latency dominates fast edge reads, or contradictory <code>robots.txt</code>, <code>Content-Usage</code>, <code>Content-Signal</code>, and RSL 1.0 rules produce ambiguous allow/deny outcomes across precedence modes.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">What to try first</span>
+          <p>Click <strong>Sign &amp; Fetch Allowed RAG (200)</strong>, then fire <strong>Replay Captured Nonce (409)</strong> and the <strong>5 Red-Team Attacks</strong>, or toggle policy signals in the <strong>Policy Conflict Matrix Editor</strong> below.</p>
+        </div>
+      </div>
+    </section>
+
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Interactive Gate</a>
+      <a class="jump-pill jump-pill-demo" href="#policy-editor-heading">&#9878; Policy Conflict Matrix</a>
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
+    </nav>
+
+    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
+
+    <section class="try-section" aria-labelledby="try-heading">
+      <div class="section-header">
+        <h2 id="try-heading">3 Things To Try</h2>
+        <span id="try-feedback" class="inline-status" aria-live="polite">Initializing browser Ed25519 keypair…</span>
+      </div>
+      <div class="try-grid">
+        <article class="try-card">
+          <h3>1. Sign &amp; Fetch Allowed RAG (<code>ai-input</code>)</h3>
+          <p>
+            Signs a real RFC 9421 Ed25519 request in the browser covering <code>@authority</code>, <code>signature-agent</code>, <code>@method</code>, and <code>@target-uri</code> for <code>/protected/article</code> (<code>ai-input=y</code>). Expect <code>200 OK</code> plus edge timing telemetry.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-1" class="primary-btn">Sign &amp; Fetch Allowed RAG (200)</button>
+          </div>
+        </article>
+
+        <article class="try-card">
+          <h3>2. Replay Identical Captured Signature</h3>
+          <p>
+            Re-transmits the exact captured <code>Signature-Input</code>, <code>Signature</code>, and <code>nonce</code> bytes to <code>/protected/article</code>. The <code>ReplayGuard</code> SQLite Durable Object rejects the duplicate nonce with <code>409 REPLAY_DETECTED</code>.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-2" class="primary-btn">Replay Captured Nonce (409)</button>
+          </div>
+        </article>
+
+        <article class="try-card">
+          <h3>3. Enforce <code>Content-Usage: train-ai=n</code></h3>
+          <p>
+            Sends a fresh, valid Ed25519-signed request declaring purpose <code>train-ai</code> to <code>/protected/article</code>. Authentication and replay checks pass, then the <code>aipref</code> policy engine blocks with <code>403 AIPREF_DENIED</code>.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-3" class="primary-btn">Send Signed train-ai Crawl (403)</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="attack-lab panel" aria-labelledby="attack-lab-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="attack-lab-heading">5 Executable Red-Team Attacks (Live Worker + DO SQLite)</h2>
+          <p class="panel-sub">
+            Every button executes real WebCrypto Ed25519 signing and live HTTP <code>fetch()</code> calls against <code>/protected/*</code> on the Cloudflare Worker and records the outcome in the <code>ReplayGuard</code> SQLite Durable Object.
+          </p>
+        </div>
+        <div class="btn-group">
+          <button type="button" id="run-all-attacks-btn" class="primary-btn">Run All 5 Attacks</button>
+          <span id="attack-summary-pill" class="pill pill-neutral">0 / 5 executed</span>
+        </div>
+      </div>
+
+      <div class="attack-actions">
+        <button type="button" id="attack-1-btn" class="danger-btn">1. Replay Captured Nonce (409)</button>
+        <button type="button" id="attack-2-btn" class="danger-btn">2. Tampered @authority / Path Spoof (401)</button>
+        <button type="button" id="attack-3-btn" class="danger-btn">3. Rogue Signature-Agent Key (403)</button>
+        <button type="button" id="attack-4-btn" class="danger-btn">4. Expired expires Timestamp (401)</button>
+        <button type="button" id="attack-5-btn" class="danger-btn">5. Signed train-ai=n Violation (403)</button>
+      </div>
+
+      <div class="attack-results-wrap">
+        <table class="token-table attack-table">
+          <thead>
+            <tr>
+              <th scope="col">Attack Vector</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Observed</th>
+              <th scope="col">Gate Stage / Code</th>
+              <th scope="col">Edge Timing</th>
+            </tr>
+          </thead>
+          <tbody id="attack-results-tbody">
+            <tr>
+              <td colspan="5" class="mono-label">Run any attack button above to execute live verification failures against the Worker and ReplayGuard DO.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="workbench-grid" aria-label="Signer workbench and policy conflict matrix">
+      <div class="workbench-col">
+        <article class="panel" aria-labelledby="signer-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="signer-heading">Live Browser Ed25519 Crawler Signer</h2>
+              <p class="panel-sub">Private key stays in browser RAM; only the public JWK is enrolled in <code>ReplayGuard</code> SQLite.</p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="rotate-key-btn" class="secondary-btn small-btn">Rotate Ed25519 Key</button>
+              <button type="button" id="verify-dir-btn" class="secondary-btn small-btn">Verify Directory Sig</button>
+            </div>
+          </div>
+
+          <div class="key-meta-grid">
+            <div class="key-meta-box">
+              <span class="meta-kicker">Trusted Browser Key (RFC 7638 kid)</span>
+              <code id="trusted-kid-display" class="mono-value">generating…</code>
+            </div>
+            <div class="key-meta-box">
+              <span class="meta-kicker">Unlisted Rogue Key (Attack #3)</span>
+              <code id="rogue-kid-display" class="mono-value">generating…</code>
+            </div>
+          </div>
+
+          <form id="signer-form" class="form-grid">
+            <div class="field">
+              <label for="req-resource">Protected Resource</label>
+              <select id="req-resource" name="resource">
+                <option value="article" selected>/protected/article (ai-input=y, train-ai=n)</option>
+                <option value="ai-dataset">/protected/ai-dataset (header conflict + RSL)</option>
+                <option value="robots-disallowed">/protected/robots-disallowed (robots Disallow)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="req-purpose">Declared Bot Purpose (<code>X-Bot-Purpose</code>)</label>
+              <select id="req-purpose" name="purpose">
+                <option value="ai-input" selected>ai-input (RAG / real-time grounding)</option>
+                <option value="train-ai">train-ai (model training / bulk crawl)</option>
+                <option value="search">search (search indexing &amp; links)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="req-components">RFC 9421 Covered Components</label>
+              <select id="req-components" name="components">
+                <option value="full" selected>("@authority" "signature-agent" "@method" "@target-uri")</option>
+                <option value="minimal">("@authority" "signature-agent")</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="req-key-profile">Signing Identity</label>
+              <select id="req-key-profile" name="keyProfile">
+                <option value="trusted" selected>Trusted Directory Key</option>
+                <option value="rogue">Rogue Directory Key (Unlisted)</option>
+                <option value="unsigned">Unsigned Request (No RFC 9421)</option>
+              </select>
+            </div>
+
+            <div class="field full-span checkbox-field">
+              <label class="checkbox-label" for="req-rsl-token">
+                <input id="req-rsl-token" type="checkbox">
+                <span>Attach valid <code>X-RSL-License-Token: rsl-demo-valid</code> (for RSL 1.0 <code>license-aware</code> mode)</span>
+              </label>
+            </div>
+
+            <div class="form-actions full-span">
+              <button type="submit" class="primary-btn">Sign &amp; Send Request</button>
+              <button type="button" id="replay-last-btn" class="secondary-btn" disabled>Replay Last Signature</button>
+            </div>
+          </form>
+
+          <div class="probe-result" aria-live="polite">
+            <div class="probe-result-bar">
+              <span id="probe-status-pill" class="pill pill-neutral">No signed request sent yet</span>
+              <span id="probe-meta-label" class="mono-label">GET /protected/article</span>
+            </div>
+
+            <div id="latency-strip" class="latency-strip" aria-label="Request timing telemetry">
+              <span class="latency-chip">Client Sign: <strong id="lat-sign">—</strong></span>
+              <span class="latency-chip">Edge Verify: <strong id="lat-verify">—</strong></span>
+              <span class="latency-chip">DO Replay: <strong id="lat-replay">—</strong></span>
+              <span class="latency-chip">Edge Total: <strong id="lat-edge">—</strong></span>
+              <span class="latency-chip">RTT: <strong id="lat-rtt">—</strong></span>
+            </div>
+
+            <div id="probe-headers-grid" class="headers-grid"></div>
+            <pre tabindex="0" class="code-view compact-pre"><code id="probe-response-body" data-lang="json">Click "Sign &amp; Send Request" or any preset above to inspect the live Worker verification receipt.</code></pre>
+          </div>
+        </article>
+
+        <article class="panel" aria-labelledby="do-state-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="do-state-heading">Durable Object <code>ReplayGuard</code> SQLite State</h2>
+              <p class="panel-sub">Persisted Ed25519 directory keys, sliding-window <code>sig_nonces</code> table, and verified vs. rejected counters.</p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="refresh-do-btn" class="secondary-btn small-btn">Refresh</button>
+              <button type="button" id="reset-do-btn" class="secondary-btn small-btn">Reset Counters &amp; Nonces</button>
+            </div>
+          </div>
+
+          <div class="stats-grid" aria-label="ReplayGuard counters">
+            <div class="stat-tile stat-ok">
+              <span class="stat-label">200 Verified</span>
+              <strong id="stat-allowed" class="stat-num">0</strong>
+            </div>
+            <div class="stat-tile stat-danger">
+              <span class="stat-label">409 Replay</span>
+              <strong id="stat-replay" class="stat-num">0</strong>
+            </div>
+            <div class="stat-tile stat-danger">
+              <span class="stat-label">401 Sig / Exp</span>
+              <strong id="stat-sig-fail" class="stat-num">0</strong>
+            </div>
+            <div class="stat-tile stat-warn">
+              <span class="stat-label">403 Untrusted</span>
+              <strong id="stat-untrusted" class="stat-num">0</strong>
+            </div>
+            <div class="stat-tile stat-warn">
+              <span class="stat-label">403/402 Policy</span>
+              <strong id="stat-policy" class="stat-num">0</strong>
+            </div>
+          </div>
+
+          <h3 class="sub-heading">Active Sliding Replay Window (<code>sig_nonces</code>)</h3>
+          <div class="table-wrap">
+            <table class="token-table">
+              <thead>
+                <tr>
+                  <th scope="col">Nonce</th>
+                  <th scope="col">Key ID</th>
+                  <th scope="col">Path</th>
+                  <th scope="col">Expires In</th>
+                </tr>
+              </thead>
+              <tbody id="nonces-tbody">
+                <tr><td colspan="4" class="mono-label">No active nonces in sliding window.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div class="workbench-col">
+        <article class="panel" aria-labelledby="policy-editor-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="policy-editor-heading">Interactive Policy Conflict Matrix Editor</h2>
+              <p class="panel-sub">
+                Toggle <code>robots.txt</code>, IETF <code>Content-Usage</code>, <code>Content-Signal</code>, and <code>RSL 1.0</code> rules for <code id="policy-resource-label">/protected/article</code>, then verify live on the Worker.
+              </p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="reset-policy-btn" class="secondary-btn small-btn">Reset Resource Defaults</button>
+              <button type="button" id="test-policy-live-btn" class="primary-btn small-btn">Test Edited Policy Live</button>
+            </div>
+          </div>
+
+          <div class="policy-mode-bar">
+            <div class="field">
+              <label for="policy-mode-select">Precedence Resolution Mode (<code>X-Policy-Mode</code>)</label>
+              <select id="policy-mode-select">
+                <option value="restrictive-intersection" selected>Restrictive Intersection (any deny wins — fail closed)</option>
+                <option value="specific-overrides-robots">Specific-Overrides-Robots (HTTP headers override robots.txt)</option>
+                <option value="license-aware">License-Aware (RSL 1.0 licensed -> 402 or 200 with token)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="policy-controls-grid">
+            <div class="policy-card">
+              <h3>1. <code>robots.txt</code> (RFC 9309)</h3>
+              <div class="field">
+                <label for="pol-robots">Path Rule</label>
+                <select id="pol-robots">
+                  <option value="allow">Allow</option>
+                  <option value="disallow">Disallow</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="policy-card">
+              <h3>2. <code>Content-Usage</code> (IETF aipref)</h3>
+              <div class="mini-triple">
+                <div class="field">
+                  <label for="pol-cu-ai-input">ai-input</label>
+                  <select id="pol-cu-ai-input">
+                    <option value="y">y</option>
+                    <option value="n">n</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-cu-train-ai">train-ai</label>
+                  <select id="pol-cu-train-ai">
+                    <option value="y">y</option>
+                    <option value="n">n</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-cu-search">search</label>
+                  <select id="pol-cu-search">
+                    <option value="y">y</option>
+                    <option value="n">n</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="policy-card">
+              <h3>3. <code>Content-Signal</code></h3>
+              <div class="mini-triple">
+                <div class="field">
+                  <label for="pol-cs-ai-input">ai-input</label>
+                  <select id="pol-cs-ai-input">
+                    <option value="yes">yes</option>
+                    <option value="no">no</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-cs-train-ai">ai-train</label>
+                  <select id="pol-cs-train-ai">
+                    <option value="yes">yes</option>
+                    <option value="no">no</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-cs-search">search</label>
+                  <select id="pol-cs-search">
+                    <option value="yes">yes</option>
+                    <option value="no">no</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="policy-card">
+              <h3>4. <code>RSL 1.0</code> (<code>/rsl.json</code>)</h3>
+              <div class="mini-quad">
+                <div class="field">
+                  <label for="pol-rsl-ai-input">ai-input</label>
+                  <select id="pol-rsl-ai-input">
+                    <option value="permitted">permitted</option>
+                    <option value="licensed">licensed</option>
+                    <option value="prohibited">prohibited</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-rsl-train-ai">train-ai</label>
+                  <select id="pol-rsl-train-ai">
+                    <option value="permitted">permitted</option>
+                    <option value="licensed">licensed</option>
+                    <option value="prohibited">prohibited</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-rsl-search">search</label>
+                  <select id="pol-rsl-search">
+                    <option value="permitted">permitted</option>
+                    <option value="licensed">licensed</option>
+                    <option value="prohibited">prohibited</option>
+                    <option value="unset">unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pol-rsl-payment">payment</label>
+                  <select id="pol-rsl-payment">
+                    <option value="free">free</option>
+                    <option value="pay-per-crawl">pay-per-crawl</option>
+                    <option value="attribution">attribution</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-heading">Deterministic Resolution Matrix (Shared <code>policy-matrix.js</code>)</h3>
+          <div class="table-wrap">
+            <table class="token-table matrix-table">
+              <thead>
+                <tr>
+                  <th scope="col">Purpose</th>
+                  <th scope="col">robots</th>
+                  <th scope="col">Content-Usage</th>
+                  <th scope="col">Content-Signal</th>
+                  <th scope="col">RSL 1.0</th>
+                  <th scope="col">Outcome</th>
+                </tr>
+              </thead>
+              <tbody id="policy-matrix-tbody"></tbody>
+            </table>
+          </div>
+
+          <div id="policy-conflicts-box" class="conflicts-box" aria-live="polite"></div>
+
+          <h3 class="sub-heading">Emitted Policy Wire Headers &amp; RSL 1.0 Snippet</h3>
+          <pre tabindex="0" class="code-view compact-pre"><code id="policy-headers-preview" data-lang="wire"></code></pre>
+        </article>
+      </div>
+    </section>
+
+    <section class="inspector-section" aria-labelledby="inspector-heading">
+      <div class="section-header">
+        <h2 id="inspector-heading">RFC 9421 Signature Base, Directory &amp; Protocol Wire Inspector</h2>
+        <span id="wire-count-label" class="mono-label">0 events recorded</span>
+      </div>
+
+      <div class="accordion-group">
+        <details class="inspector-details" name="wire" open>
+          <summary>1. Live RFC 9421 Signature Base &amp; Request/Response Wire Trace</summary>
+          <div class="details-body">
+            <pre tabindex="0" class="code-view wire-pre"><code id="wire-trace-output" data-lang="wire">Send a signed request to inspect the exact RFC 9421 @signature-params, canonical signature base, and HTTP response headers.</code></pre>
+          </div>
+        </details>
+
+        <details class="inspector-details" name="wire">
+          <summary>2. Live /.well-known/http-message-signatures-directory &amp; Self-Signature Proof</summary>
+          <div class="details-body">
+            <div class="inspector-toolbar">
+              <span id="directory-verify-badge" class="pill pill-neutral">Not verified yet</span>
+              <button type="button" id="reload-directory-btn" class="secondary-btn small-btn">Fetch &amp; Verify Directory</button>
+            </div>
+            <pre tabindex="0" class="code-view wire-pre"><code id="directory-json-output" data-lang="json">Loading /.well-known/http-message-signatures-directory…</code></pre>
+          </div>
+        </details>
+
+        <details class="inspector-details" name="wire">
+          <summary>3. Live /robots.txt, /rsl.json (RSL 1.0 XML) &amp; DO Audit Events</summary>
+          <div class="details-body">
+            <div class="inspector-split">
+              <div>
+                <h3 class="sub-heading">Live /robots.txt &amp; RSL 1.0 XML</h3>
+                <pre tabindex="0" class="code-view compact-pre"><code id="robots-rsl-output" data-lang="wire">Loading /robots.txt and /rsl.json…</code></pre>
+              </div>
+              <div>
+                <h3 class="sub-heading">Recent ReplayGuard DO Audit Log</h3>
+                <pre tabindex="0" class="code-view compact-pre"><code id="do-events-output" data-lang="json">Waiting for ReplayGuard audit records…</code></pre>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <figure class="diagram-card" aria-labelledby="arch-title">
+      <div class="arch-head">
+        <span class="arch-kicker">Architecture</span>
+        <span id="arch-title" class="arch-heading">Request-side RFC 9421 Ed25519 verification, DO replay window &amp; aipref policy gate</span>
+      </div>
+
+      <div class="arch-origin-zone">
+        <div class="arch-zone-label">Live HTTP Protocol Flow · Browser WebCrypto Signer -&gt; Cloudflare Edge Worker -&gt; SQLite Durable Object</div>
+        <div class="arch-flow">
+          <section class="arch-node arch-node-client" aria-label="Browser Ed25519 Crawler">
+            <span class="arch-node-tag">Client Signer</span>
+            <h3 class="arch-node-title">Browser WebCrypto Ed25519 Bot</h3>
+            <code class="arch-code-pill">Signature-Agent + Signature-Input + Signature</code>
+            <ul class="arch-bullets">
+              <li>Generates an Ed25519 keypair in RAM; enrolls only the public JWK (RFC 7638 <code>kid</code>) into <code>/.well-known/http-message-signatures-directory</code></li>
+              <li>Signs canonical RFC 9421 base over <code>@authority</code>, <code>signature-agent</code>, <code>@method</code>, and <code>@target-uri</code> with a unique <code>nonce</code></li>
+            </ul>
+          </section>
+
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Signed HTTP GET</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <section class="arch-node arch-node-broker" aria-label="Edge Gate and ReplayGuard DO">
+            <span class="arch-node-tag">Edge Gate + DO SQLite</span>
+            <h3 class="arch-node-title">Worker &amp; <code>ReplayGuard</code> <code class="arch-inline-file">src/router.ts</code></h3>
+            <ol class="arch-steps">
+              <li>Validate <code>alg="ed25519"</code>, <code>tag="web-bot-auth"</code>, and <code>created</code>/<code>expires</code> window</li>
+              <li>Match <code>Signature-Agent</code> &amp; <code>keyid</code> against trusted directory JWKs</li>
+              <li>Verify Ed25519 signature over received request components</li>
+              <li>Insert <code>(kid, nonce)</code> atomically in SQLite <code>sig_nonces</code> table</li>
+              <li>Resolve <code>robots.txt</code>, <code>Content-Usage</code>, <code>Content-Signal</code>, and RSL 1.0</li>
+            </ol>
+            <p class="arch-footnote">Shared pure modules (<code>rfc9421-shared.js</code>, <code>policy-matrix.js</code>) keep client preview and edge evaluation identical.</p>
+          </section>
+
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Gate Verdict</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="arch-outcomes" aria-label="Gate HTTP outcomes">
+            <section class="arch-node arch-node-allow" aria-label="Allowed response">
+              <span class="arch-status arch-status-allow">200 ALLOW</span>
+              <h3 class="arch-node-title">Verified Crawler &amp; Permitted Purpose</h3>
+              <code class="arch-code-pill arch-code-allow">X-Bot-Auth-Status: VERIFIED</code>
+              <div class="arch-chip-row" aria-label="Policy response headers">
+                <span class="arch-chip">Content-Usage</span>
+                <span class="arch-chip">Content-Signal</span>
+                <span class="arch-chip">Link: &lt;/rsl.json&gt;</span>
+                <span class="arch-chip">Server-Timing</span>
+              </div>
+            </section>
+
+            <section class="arch-node arch-node-deny" aria-label="Rejected responses">
+              <span class="arch-status arch-status-deny">401 / 402 / 403 / 409</span>
+              <h3 class="arch-node-title">Fail-Closed Auth, Replay &amp; Policy</h3>
+              <code class="arch-code-pill arch-code-deny">REPLAY_DETECTED · SIG_INVALID · AIPREF_DENIED</code>
+              <p class="arch-note">Blocks replayed nonces (<code>409</code>), tampered or expired signatures (<code>401</code>), rogue directories or disallowed purposes (<code>403</code>), and unlicensed RSL crawls (<code>402</code>).</p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <section class="arch-worker-bar" aria-label="Persistent SQLite Durable Object">
+        <div class="arch-worker-head">
+          <h3 class="arch-worker-title">SQLite Durable Object <code>ReplayGuard</code> <code class="arch-inline-file">src/replay-guard-core.ts</code></h3>
+          <span class="arch-worker-badge">new_sqlite_classes</span>
+        </div>
+        <p class="arch-worker-desc">
+          Persists the origin's Ed25519 directory signing key across Workers isolates (preventing per-isolate key drift), enforces an atomic sliding replay window in <code>sig_nonces</code>, and tracks verified vs. rejected request counters in <code>gate_stats</code>.
+        </p>
+      </section>
+
+      <figcaption>
+        Identity proof (RFC 9421 Ed25519 + DO nonce window) is decoupled from usage terms (<code>robots.txt</code>, <code>Content-Usage</code>, <code>Content-Signal</code>, and RSL 1.0), allowing origins to allow verified RAG retrieval while rejecting unlicensed training crawls.
+      </figcaption>
+    </figure>
+
+    <section id="developer-code" class="dev-blueprint" aria-label="How this lab is set up and developer code blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">How This Is Set Up</span>
+        <h2>Request-Side RFC 9421 Web Bot Auth + aipref / RSL Policy Gate</h2>
+        <p class="blueprint-intro">Replacing spoofable <code>User-Agent</code> allowlists and coarse <code>robots.txt</code> blocks with Ed25519 request signatures, a SQLite Durable Object replay guard, and explicit multi-signal usage conflict resolution.</p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/src/router.ts" target="_blank" rel="noopener noreferrer">src/router.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/src/replay-guard-core.ts" target="_blank" rel="noopener noreferrer">src/replay-guard-core.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/src/rfc9421.ts" target="_blank" rel="noopener noreferrer">src/rfc9421.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/src/policy-matrix.ts" target="_blank" rel="noopener noreferrer">src/policy-matrix.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/public/lib/rfc9421-shared.js" target="_blank" rel="noopener noreferrer">public/lib/rfc9421-shared.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/web-bot-auth-aipref-gate/blob/main/public/lib/policy-matrix.js" target="_blank" rel="noopener noreferrer">public/lib/policy-matrix.js</a>
+        </div>
+      </div>
+
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Anonymous User-Agent + binary robots.txt</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="wire">GET /protected/article HTTP/2
+User-Agent: FriendlyBot/1.0
+
+# Unverifiable string: any scraper copies User-Agent.
+# Binary robots.txt cannot express:
+#   ai-input=y (RAG allowed) AND train-ai=n (training denied)
+# No replay resistance or machine-readable license path.</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">RFC 9421 Ed25519 + DO ReplayGuard + aipref</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="wire">GET /protected/article HTTP/2
+Signature-Agent: "https://origin/.well-known/http-message-signatures-directory"
+Signature-Input: sig1=("@authority" "signature-agent" "@method" "@target-uri");
+  alg="ed25519";created=1764667200;expires=1764667320;
+  keyid="&lt;rfc7638-thumbprint&gt;";nonce="&lt;24B-random&gt;";tag="web-bot-auth"
+Signature: sig1=:&lt;64B-ed25519-base64&gt;:
+
+# Edge response headers:
+Content-Usage: train-ai=n, ai-input=y, search=y
+Content-Signal: ai-train=no, ai-input=yes, search=yes
+Link: &lt;/rsl.json&gt;; rel="license"</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      Standalone Track 5 Web Protocols experiment — RFC 9421 Ed25519 Web Bot Auth, SQLite Durable Object <code>ReplayGuard</code>, IETF <code>aipref</code> (<code>Content-Usage</code>), <code>Content-Signal</code>, RSL 1.0, and RFC 9309 <code>robots.txt</code>.
+    </div>
+  </footer>
+</body>
+</html>
