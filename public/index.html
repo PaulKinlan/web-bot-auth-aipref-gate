@@ -36,23 +36,44 @@
       <p class="kicker">Track 5 · Web Protocols · Request-Side RFC 9421 + IETF aipref + RSL 1.0</p>
       <h1 id="page-title">Web Bot Auth &amp; aipref Gate</h1>
       <p class="lede">
-        <strong>Problem &amp; Hypothesis:</strong> Spoofable <code>User-Agent</code> strings and binary <code>robots.txt</code> files cannot separate verified crawlers from scrapers or distinguish RAG retrieval from model training. Request-side RFC 9421 Ed25519 signatures backed by a SQLite Durable Object replay window and a deterministic <code>robots.txt</code> / <code>Content-Usage</code> / <code>Content-Signal</code> / RSL 1.0 resolver gate automated requests in under 20 ms at the edge.
+        Publishers currently guess which bots are crawling their site from spoofable <code>User-Agent</code> strings
+        and binary <a href="https://www.rfc-editor.org/rfc/rfc9309" target="_blank" rel="noopener noreferrer">RFC 9309 <code>robots.txt</code></a>
+        files that cannot distinguish real-time search/RAG grounding from model training. This lab tests request-side
+        <a href="https://datatracker.ietf.org/wg/webbotauth/about/" target="_blank" rel="noopener noreferrer">IETF Web Bot Auth</a>
+        (<a href="https://www.rfc-editor.org/rfc/rfc9421" target="_blank" rel="noopener noreferrer">RFC 9421</a>
+        <a href="https://datatracker.ietf.org/doc/html/rfc8032" target="_blank" rel="noopener noreferrer">Ed25519</a>
+        signatures) with a SQLite Durable Object replay guard and an interactive
+        <a href="https://datatracker.ietf.org/wg/aipref/about/" target="_blank" rel="noopener noreferrer">IETF <code>aipref</code></a>
+        policy conflict resolver.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Falsifiable hypothesis signals and starting steps">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-grid">
         <div class="why-callout-item">
-          <span class="why-label">Confirm signal</span>
-          <p>Browser WebCrypto Ed25519 signs real <code>Signature-Agent</code>, <code>Signature-Input</code>, and <code>Signature</code> headers; the Worker verifies against <code>/.well-known/http-message-signatures-directory</code>, rejects replayed nonces with <code>409</code> in SQLite DO, and enforces <code>Content-Usage</code> / RSL 1.0 per purpose.</p>
+          <span class="why-label">Why this matters</span>
+          <p>
+            IP allowlists and <code>User-Agent</code> headers are easy to spoof and brittle to maintain. Meanwhile, sites
+            increasingly publish four overlapping preference layers—<code>robots.txt</code>, <code>Content-Usage</code>,
+            <code>Content-Signal</code>, and <a href="https://rslstandard.org/" target="_blank" rel="noopener noreferrer">RSL 1.0</a>—that
+            often contradict one another.
+          </p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Falsify signal</span>
-          <p>Directory lookup or cryptographic verification latency dominates fast edge reads, or contradictory <code>robots.txt</code>, <code>Content-Usage</code>, <code>Content-Signal</code>, and RSL 1.0 rules produce ambiguous allow/deny outcomes across precedence modes.</p>
+          <span class="why-label">What this opens up</span>
+          <p>
+            Cryptographic crawler identity paired with explicit per-purpose rules: origins can allow verified real-time
+            <code>ai-input</code> grounding while blocking bulk <code>train-ai</code> crawls, stopping replayed signatures
+            with an atomic SQLite nonce window, or requesting an RSL license token.
+          </p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">What to try first</span>
-          <p>Click <strong>Sign &amp; Fetch Allowed RAG (200)</strong>, then fire <strong>Replay Captured Nonce (409)</strong> and the <strong>5 Red-Team Attacks</strong>, or toggle policy signals in the <strong>Policy Conflict Matrix Editor</strong> below.</p>
+          <span class="why-label">How the tests work</span>
+          <p>
+            Sign live requests with a browser Ed25519 key enrolled in <code>/.well-known</code>, replay a captured nonce
+            to trigger <code>409</code>, run all 5 red-team attacks against <code>/protected/*</code>, and toggle policy
+            controls to see how three precedence modes resolve contradictions.
+          </p>
         </div>
       </div>
     </section>
@@ -67,14 +88,15 @@
 
     <section class="try-section" aria-labelledby="try-heading">
       <div class="section-header">
-        <h2 id="try-heading">3 Things To Try</h2>
+        <h2 id="try-heading">3 Live Tests to Try</h2>
         <span id="try-feedback" class="inline-status" aria-live="polite">Initializing browser Ed25519 keypair…</span>
       </div>
       <div class="try-grid">
         <article class="try-card">
-          <h3>1. Sign &amp; Fetch Allowed RAG (<code>ai-input</code>)</h3>
+          <h3>1. Send a Verified RAG Request (<code>200</code>)</h3>
           <p>
-            Signs a real RFC 9421 Ed25519 request in the browser covering <code>@authority</code>, <code>signature-agent</code>, <code>@method</code>, and <code>@target-uri</code> for <code>/protected/article</code> (<code>ai-input=y</code>). Expect <code>200 OK</code> plus edge timing telemetry.
+            Signs an HTTP request in your browser with Ed25519 for <code>/protected/article</code> declaring purpose
+            <code>ai-input</code>. Passes signature verification, replay protection, and policy checks.
           </p>
           <div class="try-actions">
             <button type="button" id="try-step-1" class="primary-btn">Sign &amp; Fetch Allowed RAG (200)</button>
@@ -82,9 +104,10 @@
         </article>
 
         <article class="try-card">
-          <h3>2. Replay Identical Captured Signature</h3>
+          <h3>2. Replay the Same Signed Request (<code>409</code>)</h3>
           <p>
-            Re-transmits the exact captured <code>Signature-Input</code>, <code>Signature</code>, and <code>nonce</code> bytes to <code>/protected/article</code>. The <code>ReplayGuard</code> SQLite Durable Object rejects the duplicate nonce with <code>409 REPLAY_DETECTED</code>.
+            Re-sends the exact captured signature headers and <code>nonce</code>. The <code>ReplayGuard</code> SQLite
+            Durable Object catches the duplicate nonce and returns <code>409 REPLAY_DETECTED</code>.
           </p>
           <div class="try-actions">
             <button type="button" id="try-step-2" class="primary-btn">Replay Captured Nonce (409)</button>
@@ -92,9 +115,10 @@
         </article>
 
         <article class="try-card">
-          <h3>3. Enforce <code>Content-Usage: train-ai=n</code></h3>
+          <h3>3. Request Model Training Access (<code>403</code>)</h3>
           <p>
-            Sends a fresh, valid Ed25519-signed request declaring purpose <code>train-ai</code> to <code>/protected/article</code>. Authentication and replay checks pass, then the <code>aipref</code> policy engine blocks with <code>403 AIPREF_DENIED</code>.
+            Sends a fresh, valid signed request declaring purpose <code>train-ai</code>. Identity checks pass, then the
+            <code>aipref</code> rule (<code>train-ai=n</code>) blocks it with <code>403 AIPREF_DENIED</code>.
           </p>
           <div class="try-actions">
             <button type="button" id="try-step-3" class="primary-btn">Send Signed train-ai Crawl (403)</button>
@@ -106,9 +130,10 @@
     <section class="attack-lab panel" aria-labelledby="attack-lab-heading">
       <div class="panel-header">
         <div>
-          <h2 id="attack-lab-heading">5 Executable Red-Team Attacks (Live Worker + DO SQLite)</h2>
+          <h2 id="attack-lab-heading">5 Live Red-Team Attacks Against the Edge Gate</h2>
           <p class="panel-sub">
-            Every button executes real WebCrypto Ed25519 signing and live HTTP <code>fetch()</code> calls against <code>/protected/*</code> on the Cloudflare Worker and records the outcome in the <code>ReplayGuard</code> SQLite Durable Object.
+            Each button sends a real signed HTTP request against <code>/protected/*</code> to prove that replays,
+            tampered URLs, unlisted keys, expired windows, and disallowed purposes fail closed.
           </p>
         </div>
         <div class="btn-group">
@@ -121,11 +146,11 @@
         <button type="button" id="attack-1-btn" class="danger-btn">1. Replay Captured Nonce (409)</button>
         <button type="button" id="attack-2-btn" class="danger-btn">2. Tampered @authority / Path Spoof (401)</button>
         <button type="button" id="attack-3-btn" class="danger-btn">3. Rogue Signature-Agent Key (403)</button>
-        <button type="button" id="attack-4-btn" class="danger-btn">4. Expired expires Timestamp (401)</button>
+        <button type="button" id="attack-4-btn" class="danger-btn">4. Expired Timestamp (401)</button>
         <button type="button" id="attack-5-btn" class="danger-btn">5. Signed train-ai=n Violation (403)</button>
       </div>
 
-      <div class="attack-results-wrap">
+      <div class="table-wrap attack-results-wrap">
         <table class="token-table attack-table">
           <thead>
             <tr>
@@ -628,6 +653,24 @@ Link: &lt;/rsl.json&gt;; rel="license"</code></pre>
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://datatracker.ietf.org/wg/webbotauth/about/" target="_blank" rel="noopener noreferrer">IETF Web Bot Auth &#8599;</a></dt>
+        <dd>An IETF working group standardizing cryptographic crawler authentication using RFC 9421 request signatures and <code>Signature-Agent</code> directories.</dd>
+        <dt><a href="https://datatracker.ietf.org/wg/aipref/about/" target="_blank" rel="noopener noreferrer">IETF AI Preferences (<code>aipref</code> / <code>Content-Usage</code>) &#8599;</a></dt>
+        <dd>A standardized HTTP header vocabulary letting publishers express separate preferences for <code>search</code>, <code>ai-input</code> (RAG), and <code>train-ai</code>.</dd>
+        <dt><a href="https://www.rfc-editor.org/rfc/rfc9421" target="_blank" rel="noopener noreferrer">RFC 9421 HTTP Message Signatures &#8599;</a></dt>
+        <dd>The HTTP signature specification binding request authority, method, target URI, timestamp window, and nonce to an Ed25519 signature.</dd>
+        <dt><a href="https://www.rfc-editor.org/rfc/rfc9309" target="_blank" rel="noopener noreferrer">RFC 9309 <code>robots.txt</code> &#8599;</a></dt>
+        <dd>The Robots Exclusion Protocol allowing sites to declare path-level allow and disallow rules for automated crawlers.</dd>
+        <dt><a href="https://rslstandard.org/" target="_blank" rel="noopener noreferrer">RSL 1.0 (Really Simple Licensing) &#8599;</a></dt>
+        <dd>A machine-readable licensing format for declaring free, attribution-only, or pay-per-crawl terms alongside preference headers.</dd>
+        <dt><a href="https://datatracker.ietf.org/doc/html/rfc8032" target="_blank" rel="noopener noreferrer">Ed25519 &amp; Sliding Replay Window &#8599;</a></dt>
+        <dd>A fast public-key signature algorithm paired with a Durable Object nonce store so captured valid signatures cannot be replayed.</dd>
+      </dl>
+    </details>
   </main>
 
   <footer class="site-footer">
